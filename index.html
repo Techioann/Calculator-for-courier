@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#0c0d10" id="meta-theme-color" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Kasa" />
+<meta name="format-detection" content="telephone=no" />
+<title>Kasa kierowcy</title>
+<style>
+  :root{
+    --bg:#eeeee9; --panel:#ffffff; --panel-2:#f2f2ed; --text:#15171b; --muted:#737780; --line:#e0e0d9;
+    --accent:#e8a200; --accent-ink:#1a1300; --good:#12804a; --bad:#cc3a30;
+    --karta:#4b5bd6; --online:#a14bd6; --gotowka:#12804a;
+    --key:#ffffff; --key-press:#e4e4dd;
+    --font:"Inter","SF Pro Display",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  [data-theme="dark"]{
+    --bg:#0c0d10; --panel:#16181d; --panel-2:#1e2128; --text:#f1f2f5; --muted:#8a909c; --line:#262a32;
+    --accent:#ffb81c; --accent-ink:#1a1300; --good:#4ade9a; --bad:#ff7b72;
+    --karta:#8c98ff; --online:#d291ff; --gotowka:#4ade9a;
+    --key:#1e2128; --key-press:#2b2f38;
+  }
+  *{box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%; overflow:hidden}
+  body{font-family:var(--font); background:var(--bg); color:var(--text); font-size:16px; line-height:1.35; -webkit-font-smoothing:antialiased; overscroll-behavior:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+  button{font:inherit; color:inherit; border:0; background:none; cursor:pointer; touch-action:manipulation}
+  .num{font-variant-numeric:tabular-nums}
+
+  .shell{max-width:480px; margin:0 auto; height:100vh; height:100dvh; display:flex; flex-direction:column}
+  .bar{display:flex; align-items:center; justify-content:space-between; padding:max(10px, env(safe-area-inset-top)) 18px 6px}
+  .bar .t{font-size:13px; font-weight:600; color:var(--muted); text-transform:capitalize}
+  .bar .stat{font-size:13px; color:var(--muted)}
+  .bar .stat b{color:var(--text)}
+  .theme{width:44px; height:44px; border-radius:50%; background:var(--panel); border:1px solid var(--line); display:grid; place-items:center; color:var(--muted)}
+  .theme svg{width:16px; height:16px}
+
+  .page{flex:1; min-height:0; display:none; flex-direction:column}
+  .page.on{display:flex}
+
+  /* ====== KASA ====== */
+  .scroll{flex:1; min-height:0; overflow:auto; padding:0 14px 10px}
+  .field{display:flex; align-items:baseline; justify-content:space-between; gap:12px; width:100%; text-align:left;
+    padding:10px 16px; border-radius:16px; background:var(--panel); border:2px solid transparent; margin-bottom:8px}
+  .field .l{font-size:13px; font-weight:600; color:var(--muted)}
+  .field .v{font-size:28px; font-weight:750; letter-spacing:-.02em}
+  .field .v small{font-size:14px; font-weight:600; color:var(--muted); margin-left:4px}
+  .field.focus{border-color:var(--accent)}
+  .field.big .v{font-size:40px}
+  .field.dim .v{color:var(--muted)}
+
+  .methods{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px}
+  .m{height:54px; border-radius:16px; background:var(--panel); font-size:15px; font-weight:700; color:var(--muted); border:2px solid transparent}
+  .m.on{color:var(--text)}
+  .m.on[data-m="karta"]{border-color:var(--karta); color:var(--karta)}
+  .m.on[data-m="online"]{border-color:var(--online); color:var(--online)}
+  .m.on[data-m="gotowka"]{border-color:var(--gotowka); color:var(--gotowka)}
+
+  .chips{display:flex; gap:8px; margin:-2px 0 10px; overflow-x:auto; scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chips.wrap{flex-wrap:wrap; overflow:visible}
+  .lbl{font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:4px 4px 8px}
+  .chip{flex:none; height:46px; padding:0 18px; border-radius:999px; background:var(--panel-2); font-size:14px; font-weight:650; color:var(--muted); border:1.5px solid transparent}
+  .chip.on{background:color-mix(in srgb, var(--accent) 18%, transparent); color:var(--accent); border-color:var(--accent)}
+
+  .out{display:block; padding:0; overflow:hidden; border-radius:16px; background:var(--accent); color:var(--accent-ink); margin-bottom:8px}
+  .out .main{display:flex; align-items:center; justify-content:space-between; padding:10px 18px}
+  .out .tipbar{display:flex; align-items:center; justify-content:space-between; padding:9px 18px; background:#12804a; color:#fff; font-size:15px; font-weight:700}
+  [data-theme="dark"] .out .tipbar{background:#1f9d5e}
+  .out .tipbar b{font-size:24px; font-weight:800}
+  .out .l{font-size:13px; font-weight:700; opacity:.75}
+  .out .v{font-size:34px; font-weight:800; letter-spacing:-.02em}
+  .out.idle{background:var(--panel-2); color:var(--muted)}
+  .out.warn{background:color-mix(in srgb, var(--bad) 20%, transparent); color:var(--bad)}
+
+  .dock{padding:6px 14px 8px; background:var(--bg)}
+  .keys{display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+  .keys .k.zero{grid-column:1 / 4}
+  .keys .k.comma{grid-row:3 / 5; grid-column:4; height:auto}
+  .keys .k.clr{color:var(--bad); font-weight:750}
+  .keys .k{height:clamp(44px, 6.2vh, 56px); border-radius:14px; background:var(--key); font-size:24px; font-weight:600}
+  .keys .k:active{background:var(--key-press)}
+  .keys .k.fn{color:var(--muted); font-size:20px}
+  .save{width:100%; height:58px; margin-top:8px; border-radius:16px; background:var(--accent); color:var(--accent-ink); font-size:18px; font-weight:800}
+  .save:disabled{background:var(--panel-2); color:var(--muted); cursor:not-allowed}
+  .save:not(:disabled):active{filter:brightness(.92)}
+
+  /* ====== DZIEŃ ====== */
+  .day-wrap{flex:1; overflow:auto; padding:0 14px 20px}
+  h2{font-size:13px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; margin:18px 4px 10px}
+  .card{background:var(--panel); border-radius:18px; padding:6px 16px}
+  .tx{display:flex; align-items:center; gap:12px; padding:12px 0}
+  .tx + .tx{border-top:1px solid var(--line)}
+  .dot{width:10px; height:10px; border-radius:50%; flex:none}
+  .dot[data-m="karta"]{background:var(--karta)} .dot[data-m="online"]{background:var(--online)} .dot[data-m="gotowka"]{background:var(--gotowka)}
+  .tx .n{flex:1; min-width:0}
+  .tx .n b{font-size:15px; font-weight:650} .tx .n span{display:block; font-size:12px; color:var(--muted)}
+  .tx .a{font-size:17px; font-weight:700} .tx .a.tip{color:var(--good)}
+  .x{width:44px; height:44px; border-radius:10px; color:var(--muted); display:grid; place-items:center}
+  .x:active{background:var(--panel-2)} .x svg{width:16px; height:16px}
+  .txscroll{max-height:236px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin}
+  .txscroll .tx{min-height:58px}
+  .undo{display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:50px; padding:6px 8px 6px 14px; margin-bottom:10px; border-radius:14px; background:var(--panel); border:1px solid var(--line); color:var(--text); font-size:14px; font-weight:650; text-align:left}
+  .undo .u-t{display:flex; flex-direction:column; line-height:1.25; min-width:0}
+  .undo .u-t small{font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.05em}
+  .undo .u-t b{font-size:16px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .undo .u-b{flex:none; border:0; cursor:pointer; height:40px; padding:0 14px; border-radius:10px; background:var(--accent); color:var(--accent-ink); font-size:14px; font-weight:800; display:inline-flex; align-items:center}
+  .u-b:active{filter:brightness(.9)}
+  .tipnote{font-style:normal; font-weight:700; color:var(--good)}
+  .empty{padding:22px 0; text-align:center; color:var(--muted); font-size:14px}
+  .btn{width:100%; height:54px; border-radius:16px; font-size:16px; font-weight:750; background:var(--accent); color:var(--accent-ink); margin-top:14px}
+  .btn.ghost{background:var(--panel-2); color:var(--text)}
+  .btn.sm{height:36px; width:auto; padding:0 14px; font-size:13px; margin:0; border-radius:10px}
+  .btn.bad{background:color-mix(in srgb, var(--bad) 18%, transparent); color:var(--bad)}
+
+  .hero{padding:20px; border-radius:18px; background:var(--accent); color:var(--accent-ink); margin-top:14px}
+  .hero .k{font-size:13px; font-weight:700; opacity:.75}
+  .hero .v{font-size:44px; font-weight:800; letter-spacing:-.03em; line-height:1.1}
+  .hero .v small{font-size:16px; font-weight:700; opacity:.7; margin-left:4px}
+  .trio{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px}
+  .trio > div{background:var(--panel); border-radius:14px; padding:12px}
+  .trio .k{font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em}
+  .trio .v{font-size:18px; font-weight:750; margin-top:2px}
+  .trio .s{font-size:11px; color:var(--muted)}
+  .rows .r{display:flex; justify-content:space-between; padding:11px 0; font-size:14px}
+  .rows .r + .r{border-top:1px solid var(--line)}
+  .rows .r span{color:var(--muted)} .rows .r b{font-weight:650}
+  .day{background:var(--panel); border-radius:18px; padding:16px; margin-bottom:10px}
+  .day .hd{display:flex; justify-content:space-between; align-items:baseline}
+  .day .d{font-size:13px; font-weight:600; color:var(--muted)} .day .tot{font-size:26px; font-weight:800; letter-spacing:-.02em}
+  .hero.due{background:var(--panel); color:var(--text); border:2px solid var(--accent); margin-top:8px; padding:14px 20px}
+  .hero.due .v{font-size:30px}
+  .hero.due .s{font-size:12px; color:var(--muted); margin-top:2px}
+  .dostaw{margin:10px 4px 0; font-size:13px; color:var(--muted)}
+  .dostaw b{color:var(--text)}
+  .mini.one{grid-template-columns:1fr 1fr; margin-top:8px}
+  .mini{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px}
+  .mini > div{background:var(--panel-2); border-radius:12px; padding:8px 10px; display:flex; flex-direction:column}
+  .mini .k{font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em}
+  .mini b{font-size:16px; font-weight:750}
+  .mini .s{font-size:11px; color:var(--good); font-weight:650}
+  .hero.tipsum{background:var(--good); color:#06190f; margin-top:8px; padding:14px 20px}
+  .hero.tipsum .v{font-size:30px}
+  details.txs{margin-top:8px}
+  details.txs summary{cursor:pointer; font-size:13px; font-weight:700; color:var(--muted); padding:6px 0}
+  details.txs .tx{padding:8px 0}
+  .day .ft{display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:12px; color:var(--muted)}
+
+  /* ====== NAV ====== */
+  .nav{display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:0; padding:6px 10px calc(6px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line); flex:none}
+  .nav button{height:48px; border-radius:12px; font-size:15px; font-weight:700; color:var(--muted)}
+  .nav button.on{background:var(--panel-2); color:var(--text)}
+
+  .toasts{position:fixed; left:50%; top:max(14px, env(safe-area-inset-top)); transform:translateX(-50%); width:min(92vw,400px); display:flex; flex-direction:column; gap:8px; z-index:50; pointer-events:none}
+  .toast{padding:13px 16px; border-radius:14px; background:var(--text); color:var(--bg); font-size:14px; font-weight:650; box-shadow:0 10px 30px rgba(0,0,0,.35); animation:in .18s ease}
+  .toast.ok{background:var(--good); color:#06190f} .toast.err{background:var(--bad); color:#fff}
+  @keyframes in{from{opacity:0; transform:translateY(-8px)}}
+
+  dialog{border:0; border-radius:20px; padding:22px; width:min(92vw,360px); background:var(--panel); color:var(--text); margin:auto}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog p{font-size:17px; font-weight:650; margin-bottom:18px}
+  dialog .row{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+  dialog .btn{margin:0; height:50px}
+
+  @media (min-width:700px){ body{padding:24px 0} .shell{height:min(100%, 900px); border-radius:28px; background:color-mix(in srgb, var(--bg), var(--panel) 30%); box-shadow:0 20px 60px rgba(0,0,0,.18); overflow:hidden} }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="bar">
+    <div><div class="t" id="dzisLabel"></div><div class="stat" id="podsumowanieDostaw"></div></div>
+    <button class="theme" id="themeBtn" title="Motyw" type="button"></button>
+  </div>
+
+  <!-- ===== KASA ===== -->
+  <section class="page on" id="p-kasa">
+    <div class="scroll">
+      <div class="undo" id="undoBar" style="display:none"></div>
+      <button class="field big focus" id="f-cena" type="button" data-f="cena">
+        <span class="l">Cena rachunku</span><span class="v num"><span id="v-cena">0</span><small>PLN</small></span>
+      </button>
+
+      <div class="methods">
+        <button class="m" data-m="karta" type="button">Karta</button>
+        <button class="m" data-m="online" type="button">Online</button>
+        <button class="m" data-m="gotowka" type="button">Gotówka</button>
+      </div>
+
+      <div id="blkDano" style="display:none">
+        <button class="field" id="f-dano" type="button" data-f="dano">
+          <span class="l" id="l-dano">Klient daje</span><span class="v num"><span id="v-dano">—</span><small>PLN</small></span>
+        </button>
+        <div class="chips" id="chDano"></div>
+      </div>
+
+      <div id="blkTipField" style="display:none">
+        <button class="field" id="f-tip" type="button" data-f="tip">
+          <span class="l">Napiwek</span><span class="v num"><span id="v-tip">0</span><small>PLN</small></span>
+        </button>
+      </div>
+
+      <div id="blkTip" style="display:none">
+        <div class="chips wrap" id="chTip" style="display:none"></div>
+        <button class="field" id="f-give" type="button" data-f="give" style="display:none">
+          <span class="l">Wydajesz klientowi</span><span class="v num"><span id="v-give">0</span><small>PLN</small></span>
+        </button>
+      </div>
+
+    </div>
+
+    <div class="dock">
+      <div class="out idle" id="out">
+        <div class="main"><span class="l" id="outL">Wpisz cenę i wybierz płatność</span><span class="v num" id="outV"></span></div>
+        <div class="tipbar" id="outTip" style="display:none"><span>＋ Napiwek dla Ciebie</span><b class="num" id="outTipV"></b></div>
+      </div>
+      <div class="keys" id="keys">
+        <button class="k" data-k="1" type="button">1</button>
+        <button class="k" data-k="2" type="button">2</button>
+        <button class="k" data-k="3" type="button">3</button>
+        <button class="k fn clr" data-k="clear" type="button" aria-label="Wyczyść">C</button>
+        <button class="k" data-k="4" type="button">4</button>
+        <button class="k" data-k="5" type="button">5</button>
+        <button class="k" data-k="6" type="button">6</button>
+        <button class="k fn" data-k="back" type="button" aria-label="Cofnij">⌫</button>
+        <button class="k" data-k="7" type="button">7</button>
+        <button class="k" data-k="8" type="button">8</button>
+        <button class="k" data-k="9" type="button">9</button>
+        <button class="k fn comma" data-k="00" type="button">00</button>
+        <button class="k zero" data-k="0" type="button">0</button>
+      </div>
+      <button class="save" id="btnZapisz" type="button" disabled>Zapisz</button>
+    </div>
+  </section>
+
+  <!-- ===== DZIEŃ ===== -->
+  <section class="page" id="p-dzien">
+    <div class="day-wrap">
+      <h2>Dzisiejsze transakcje</h2>
+      <div class="card"><div id="listaTransakcji" class="txscroll"></div></div>
+      <button class="btn" id="btnKoniec" type="button">Zakończ pracę i rozlicz</button>
+
+
+    </div>
+  </section>
+
+  <!-- ===== HISTORIA ===== -->
+  <section class="page" id="p-historia">
+    <div class="day-wrap">
+      <h2>Historia rozliczeń</h2>
+      <button class="btn ghost" id="btnCofnij" type="button" style="display:none; margin:0 0 12px"></button>
+      <div id="historia"></div>
+    </div>
+  </section>
+  <nav class="nav">
+    <button class="on" data-tab="kasa" type="button">Kasa</button>
+    <button data-tab="dzien" type="button">Dzień <span id="licznik" class="num"></span></button>
+    <button data-tab="historia" type="button">Historia</button>
+  </nav>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<dialog id="dlg">
+  <p id="dlgMsg"></p>
+  <div class="row">
+    <button class="btn ghost" id="dlgNo" type="button">Anuluj</button>
+    <button class="btn bad" id="dlgYes" type="button">Usuń</button>
+  </div>
+</dialog>
+
+<script>
+  /* ===== PAMIĘĆ ===== */
+  const mem = {};
+  const store = {
+    get(k){ try{ return localStorage.getItem(k); }catch(e){ return k in mem ? mem[k] : null; } },
+    set(k,v){ try{ localStorage.setItem(k,v); }catch(e){ mem[k]=v; } }
+  };
+  const STORAGE_KEY = 'rozliczenieTransakcje';
+  const THEME_KEY = 'themePrefV3';   // auto | light | dark
+  const LAST_M_KEY = 'ostatniaMetoda';
+  const UNDO_KEY = 'cofnijRozliczenie';
+  let transakcje = [];
+
+  const $ = id => document.getElementById(id);
+  const fmt = n => (Number(n)||0).toFixed(2);
+  const fmtC = n => (Number(n)||0).toFixed(2).replace('.', ',');
+  const zaokr2 = x => Math.round((Number(x)||0)*100)/100;
+  // wpis jak na terminalu: cyfry wsuwają się od prawej (1 → 0,01 · 10 → 0,10 · 100 → 1,00)
+  const cnt = b => (parseInt(b||'0',10)||0)/100;
+  const disp = b => fmtC(cnt(b));
+  const num = s => { const v = parseFloat(String(s||'').replace(',', '.')); return isNaN(v) ? 0 : v; };
+  const dzisISO = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+  const METODY = { karta:'Karta', online:'Online', gotowka:'Gotówka' };
+
+  /* ===== STAN KASY ===== */
+  const K = {
+    focus:'cena',
+    metoda:null,
+    buf:{ cena:'', dano:'', tip:'', give:'' },
+    danoMode:'exact',   // exact | amount
+    tip:{ t:'none', n:0 }   // none | all | round | add
+  };
+
+  function bufLabel(b){ return b === '' ? null : b; }
+
+  // napiwek liczony automatycznie z wybranej reguły
+  function tipFor(rule, r){
+    if(r.m === 'online') return zaokr2(cnt(K.buf.tip));
+    if(r.m === 'gotowka'){
+      if(rule.t==='all') return r.reszta;
+      if(rule.t==='give') return zaokr2(Math.max(r.reszta - rule.n, 0));
+      return K.buf.give==='' ? 0 : zaokr2(Math.max(r.reszta - cnt(K.buf.give), 0));
+    }
+    if(rule.t==='round'){ const total = Math.ceil(r.cena / rule.n - 1e-9) * rule.n; return zaokr2(total - r.cena); }
+    if(rule.t==='add') return rule.n;
+    return 0;
+  }
+  function tipOptions(r){
+    const out = [{ l:'Bez napiwku', rule:{t:'none',n:0}, tip:0 }];
+    const seen = new Set([0]);
+    const push = (lab, rule, tip)=>{ tip = zaokr2(tip); if(tip>0 && !seen.has(tip)){ seen.add(tip); out.push({ l:lab, rule, tip }); } };
+    const z = x => fmtC(x).replace(',00','');
+    if(r.m !== 'gotowka') return out;
+    const rz = r.reszta;
+    push('Zostaw całą resztę', {t:'all',n:0}, rz);
+    // okrągłe kwoty do wydania: pełne zł, potem wielokrotności 5 (w dół)
+    const gives = [Math.floor(rz + 1e-9)];
+    for(let g = Math.floor(rz/5 + 1e-9)*5; g > 0 && gives.length < 5; g -= 5) if(!gives.includes(g)) gives.push(g);
+    gives.forEach(g=> push('Wydaj ' + z(g) + ' zł', {t:'give', n:g}, rz - g));
+    // okrągłe napiwki: 5, 10, 15, 20 ...
+    for(let t = 5, c = 0; t < rz && c < 4; t += 5, c++) push('Wydaj ' + z(rz - t) + ' zł', {t:'give', n:zaokr2(rz - t)}, t);
+    out.push({ l:'Inna kwota…', rule:{t:'custom',n:0}, tip:0, custom:true });
+    return out;
+  }
+  function calc(){
+    const cena = zaokr2(cnt(K.buf.cena));
+    const m = K.metoda;
+    const r = { cena, m, ok:false, msg:'', sale:cena, tip:0, dano:0, reszta:0 };
+    if(!cena || !m){ r.msg = !cena ? 'Wpisz cenę rachunku' : 'Wybierz płatność'; return r; }
+
+    if(m === 'gotowka' || m === 'karta'){
+      r.dano = K.danoMode==='exact' ? cena : zaokr2(cnt(K.buf.dano));
+      if(r.dano < cena){ r.msg = m==='karta' ? 'Terminal mniej niż rachunek' : 'Klient daje za mało'; r.bad = true; return r; }
+      r.reszta = zaokr2(r.dano - cena);
+      if(m==='gotowka' && cnt(K.buf.give) > r.reszta){ r.msg = 'Oddajesz więcej niż reszta'; r.bad = true; return r; }
+      r.tip = m==='karta' ? r.reszta : tipFor(K.tip, r);
+      r.ok = true;
+      if(m==='karta') r.sale = r.dano; else r.wydaj = zaokr2(r.reszta - r.tip);
+      return r;
+    }
+    // online
+    r.tip = tipFor(K.tip, r);
+    r.ok = true;
+    return r;
+  }
+
+  /* ===== RENDER KASY ===== */
+  function chip(label, on, fn){
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip' + (on ? ' on' : ''); b.textContent = label; b.onclick = fn;
+    return b;
+  }
+
+  function renderKasa(){
+    const r = calc();
+    const m = K.metoda;
+
+    document.querySelectorAll('.m').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+    $('v-cena').textContent = disp(K.buf.cena);
+    $('blkDano').style.display = (m==='gotowka' || m==='karta') ? '' : 'none';
+    $('l-dano').textContent = m==='karta' ? 'Na terminalu' : 'Klient daje';
+    $('blkTip').style.display = (m==='gotowka' && r.cena) ? '' : 'none';
+    $('blkTipField').style.display = m==='online' ? '' : 'none';
+    $('v-tip').textContent = disp(K.buf.tip);
+    $('f-tip').classList.toggle('dim', !K.buf.tip);
+
+    // klient daje
+    const cena = r.cena;
+    $('v-dano').textContent = K.danoMode==='exact' ? (cena ? fmtC(cena) : '—') : disp(K.buf.dano);
+    $('f-dano').classList.toggle('dim', K.danoMode==='exact');
+    const chD = $('chDano'); chD.innerHTML = '';
+    if(m==='gotowka' || m==='karta'){
+      chD.appendChild(chip('Dokładnie', K.danoMode==='exact', ()=>{ K.danoMode='exact'; K.buf.dano=''; K.buf.give=''; render(); }));
+      (m==='gotowka' ? [50,100,200] : []).forEach(n=>{
+        chD.appendChild(chip(String(n), K.danoMode==='amount' && cnt(K.buf.dano)===n, ()=>{ K.danoMode='amount'; K.buf.dano=String(Math.round(n*100)); K.buf.give=''; focus('give'); }));
+      });
+    }
+
+    // napiwek (automatyczny)
+    const chT = $('chTip'); chT.innerHTML = '';
+    if(m==='gotowka' && r.cena && r.dano >= r.cena){
+      tipOptions(r).forEach(o=>{
+        const on = K.tip.t===o.rule.t && K.tip.n===o.rule.n;
+        chT.appendChild(chip(o.tip>0 ? o.l + ' · tip ' + fmtC(o.tip) : o.l, on, ()=>{ K.tip = on ? {t:'none',n:0} : o.rule; if(o.custom && !on){ K.buf.give=''; focus('give'); } else { if(K.focus==='give') K.focus='dano'; render(); } $('blkTip').scrollIntoView({block:'nearest'}); }));
+      });
+    }
+
+    const cust = m==='gotowka' && r.cena && r.dano > r.cena;
+    $('f-give').style.display = cust ? '' : 'none';
+    $('v-give').textContent = K.buf.give ? disp(K.buf.give) : (cust ? fmtC(r.reszta) : '0,00');
+    $('f-give').classList.toggle('dim', !K.buf.give);
+    // fokus
+    ['cena','dano','tip','give'].forEach(f=> $('f-'+f).classList.toggle('focus', K.focus===f));
+    { const af = $('f-'+K.focus); if(af && af.offsetParent) af.scrollIntoView({block:'nearest'}); }
+
+    // wynik
+    const out = $('out');
+    out.className = 'out ' + (r.bad ? 'warn' : r.ok ? '' : 'idle');
+    if(!r.ok){
+      $('outL').textContent = r.msg; $('outV').textContent = '';
+    } else if(m==='gotowka'){
+      $('outL').textContent = 'Wydaj klientowi'; $('outV').textContent = fmtC(r.wydaj) + ' zł';
+    } else if(m==='karta'){
+      $('outL').textContent = 'Pobierz kartą'; $('outV').textContent = fmtC(r.sale) + ' zł';
+    } else {
+      $('outL').textContent = 'Online · rachunek'; $('outV').textContent = fmtC(r.sale) + ' zł';
+    }
+    const showTip = r.ok && r.tip > 0;
+    $('outTip').style.display = showTip ? '' : 'none';
+    if(showTip) $('outTipV').textContent = '+' + fmtC(r.tip) + ' zł';
+    $('btnZapisz').disabled = !r.ok;
+    $('btnZapisz').textContent = r.ok ? 'Zapisz · ' + (m==='gotowka' ? 'gotówka' : m) : 'Zapisz';
+  }
+  const render = renderKasa;
+
+  function focus(f){
+    // pole „klient daje" / „napiwek" nie istnieje dla niektórych metod
+    if(f==='dano' && K.metoda!=='gotowka' && K.metoda!=='karta') f = 'cena';
+    if(f==='tip' && K.metoda!=='online') f = 'cena';
+    if(f==='give' && K.metoda!=='gotowka') f = 'dano';
+    K.focus = f;
+    render();
+  }
+
+  function setMetoda(m){
+    K.metoda = m;
+    K.danoMode = 'exact'; K.tip = {t:'none',n:0}; K.buf.dano = ''; K.buf.tip = ''; K.buf.give = '';
+    store.set(LAST_M_KEY, m);
+    focus(!K.buf.cena ? 'cena' : (m==='online' ? 'tip' : 'dano'));
+  }
+
+  function pressKey(k){
+    const f = K.focus;
+    let b = K.buf[f];
+    if(k === 'clear'){
+      if(b === '' ){ resetKasa(true); return; }
+      b = '';
+    }
+    else if(k === 'back') b = b.slice(0, -1);
+    else if(k === ','){ return; }
+    else {
+      if(b.length + k.length > 8) return;
+      b = String(parseInt(b + k, 10));
+      if(b === '0' && f !== 'give') b = '';
+    }
+    K.buf[f] = b;
+    if(f === 'dano') K.danoMode = b === '' ? 'exact' : 'amount';
+    if(f === 'dano' || f === 'cena'){ K.tip = {t:'none',n:0}; K.buf.give = ''; }
+    render();
+  }
+
+  function resetKasa(keepMethod){
+    K.buf = { cena:'', dano:'', tip:'', give:'' };
+    K.danoMode = 'exact'; K.tip = {t:'none',n:0}; K.focus = 'cena';
+    if(!keepMethod) K.metoda = null;
+    render();
+  }
+
+  /* ===== ZAPIS ===== */
+  function dodajWpis(o){
+    transakcje.push({ kwota:zaokr2(o.kwota), platnosc:o.platnosc, typ:o.typ, napiwek:!!o.napiwek, data:o.data, czas:o.czas });
+  }
+  function zapiszTransakcjeZKasy(){
+    const r = calc();
+    if(!r.ok){ toast(r.msg || 'Uzupełnij dane', 'err'); return false; }
+    const t = new Date();
+    const data = dzisISO();
+    const czas = [t.getHours(),t.getMinutes(),t.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
+    dodajWpis({ kwota:r.sale, platnosc:r.m, typ:'sprzedaz', napiwek:false, data, czas });
+    if(r.tip > 0) dodajWpis({ kwota:r.tip, platnosc:r.m, typ:'napiwek', napiwek:true, data, czas });
+    return true;
+  }
+  function zatwierdz(){
+    if(!zapiszTransakcjeZKasy()) return;
+    zapiszTransakcje(); aktualizujListe(); pokazPodsumowanieDostaw();
+    const r = calc();
+    toast('Zapisano · ' + METODY[r.m] + ' ' + fmtC(r.sale) + ' zł' + (r.tip>0 ? ' (+' + fmtC(r.tip) + ' tip)' : ''), 'ok');
+    resetKasa(true);
+  }
+
+  /* ===== LISTA ===== */
+  const SVG_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+  // sprzedaż + jej napiwek (ten sam czas i płatność) = jedna transakcja
+  function grupuj(lista){
+    const grupy = [];
+    lista.forEach((t, idx)=>{
+      const prev = grupy[grupy.length-1];
+      if(t.typ==='napiwek' && prev && prev.sale && !prev.tip && prev.sale.platnosc===t.platnosc && prev.sale.czas===t.czas && prev.sale.data===t.data){
+        prev.tip = t; prev.idx.push(idx);
+      } else if(t.typ==='sprzedaz'){
+        grupy.push({ sale:t, tip:null, idx:[idx] });
+      } else {
+        grupy.push({ sale:null, tip:t, idx:[idx], solo:t });
+      }
+    });
+    return grupy;
+  }
+  function grupaOpis(g){
+    const base = g.sale || g.solo;
+    const kwota = g.sale ? g.sale.kwota : g.solo.kwota;
+    let note = '';
+    let kw = kwota;
+    if(g.sale && g.tip && base.platnosc==='karta'){ kw = zaokr2(kwota - g.tip.kwota); note = 'terminal ' + fmtC(kwota) + ' · napiwek ' + fmtC(g.tip.kwota); }
+    else if(g.sale && g.tip) note = '+ napiwek ' + fmtC(g.tip.kwota);
+    else if(!g.sale) note = 'napiwek';
+    return { base, kwota:kw, note };
+  }
+  function txListaHTML(lista){
+    const gr = grupuj(lista);
+    if(!gr.length) return '<div class="empty">Brak transakcji</div>';
+    return [...gr].reverse().map(g=>{
+      const o = grupaOpis(g);
+      return `<div class="tx"><span class="dot" data-m="${o.base.platnosc}"></span>
+        <div class="n"><b>${METODY[o.base.platnosc]||o.base.platnosc}</b><span>${o.base.czas}${o.note ? ' · <em class="tipnote">'+o.note+'</em>' : ''}</span></div>
+        <div class="a num">${fmtC(o.kwota)}</div></div>`;
+    }).join('');
+  }
+  function pokazUndoKasa(grupy){
+    const b = $('undoBar');
+    const g = grupy[grupy.length-1];
+    if(!g){ b.style.display = 'none'; return; }
+    const o = grupaOpis(g);
+    b.style.display = '';
+    b.innerHTML = '<span class="u-t"><small>Ostatnia transakcja</small><b>' + (METODY[o.base.platnosc]||'') + ' ' + fmtC(o.kwota) + (o.note ? ' · ' + o.note : '') + '</b></span><button type="button" class="u-b">↩ Cofnij</button>';
+    b.querySelector('.u-b').onclick = async ()=>{
+      if(!(await potwierdz('Cofnąć ostatnią transakcję? (' + (METODY[o.base.platnosc]||'') + ' ' + fmtC(o.kwota) + (o.note ? ' · ' + o.note : '') + ')', 'Cofnij'))) return;
+      const drop = new Set(g.idx);
+      transakcje = transakcje.filter((_,i)=>!drop.has(i));
+      zapiszTransakcje(); aktualizujListe(); pokazPodsumowanieDostaw();
+      toast('Transakcja cofnięta', 'ok');
+    };
+  }
+  function aktualizujListe(){
+    const lista = $('listaTransakcji');
+    lista.innerHTML = '';
+    $('licznik').textContent = '';
+    const grupy = grupuj(transakcje);
+    pokazUndoKasa(grupy);
+    $('licznik').textContent = grupy.length ? '· ' + grupy.length : '';
+    if(!grupy.length){ lista.innerHTML = '<div class="empty">Brak transakcji</div>'; return; }
+    [...grupy].reverse().forEach(g=>{
+      const o = grupaOpis(g); const base = o.base, kwota = o.kwota, note = o.note;
+      const sub = METODY[base.platnosc] || base.platnosc;
+      const row = document.createElement('div');
+      row.className = 'tx';
+      row.innerHTML = `<span class="dot" data-m="${base.platnosc}"></span>
+        <div class="n"><b>${sub}</b><span>${base.czas}${note ? ' · <em class="tipnote">' + note + '</em>' : ''}</span></div>
+        <div class="a num">${fmtC(kwota)}</div>`;
+      const x = document.createElement('button');
+      x.className = 'x'; x.type = 'button'; x.innerHTML = SVG_X; x.setAttribute('aria-label','Usuń');
+      x.onclick = async ()=>{
+        if(await potwierdz('Usunąć tę transakcję?')){
+          const drop = new Set(g.idx);
+          transakcje = transakcje.filter((_,i)=>!drop.has(i));
+          zapiszTransakcje(); aktualizujListe(); pokazPodsumowanieDostaw();
+        }
+      };
+      row.appendChild(x);
+      lista.appendChild(row);
+    });
+  }
+  function pokazPodsumowanieDostaw(){
+    const dzis = dzisISO();
+    const n = transakcje.filter(t=>t.data===dzis && t.typ==='sprzedaz').length;
+    $('podsumowanieDostaw').innerHTML = `Dostaw dziś: <b>${n}</b>`;
+  }
+
+  function wczytajTransakcje(){
+    try{ transakcje = JSON.parse(store.get(STORAGE_KEY) || '[]'); }catch(e){ transakcje = []; }
+    aktualizujListe(); pokazPodsumowanieDostaw();
+  }
+  function zapiszTransakcje(){ store.set(STORAGE_KEY, JSON.stringify(transakcje)); }
+  function wczytajHistorie(){ try{ return JSON.parse(store.get('historiaRozliczen') || '{}'); }catch(e){ return {}; } }
+
+  /* ===== ROZLICZENIE ===== */
+  // wpisy sprzed zmiany (bez v) miały napiwek karty w sumie karty — normalizujemy
+  function norm(h){
+    if(h.v >= 2) return h;
+    const tK = h.sumaTipKarta||0;
+    return Object.assign({}, h, { sumaKarta:zaokr2((h.sumaKarta||0) - tK), kwotaTargowa:zaokr2((h.kwotaTargowa||0) - tK) });
+  }
+  function raportHTML(h0){
+    const h = norm(h0);
+    const tipK=h.sumaTipKarta||0, tipG=h.sumaTipGotowka||0, tipO=h.sumaTipOnline||0;
+    const tipAll = zaokr2(tipK+tipG+tipO);
+    const diff = typeof h.gotowkaMinusKartaTip === 'number' ? h.gotowkaMinusKartaTip : zaokr2((h.sumaGotowka||0) - tipK);
+    return `
+      <div class="hero"><div class="k">Utarg dla firmy (bez napiwków)</div><div class="v num">${fmtC(h.kwotaTargowa)}<small>PLN</small></div></div>
+      <div class="hero tipsum"><div class="k">Napiwki dla Ciebie</div><div class="v num">${fmtC(tipAll)}<small>PLN</small></div></div>
+      <div class="trio">
+        <div><div class="k">Karta</div><div class="v num">${fmtC(h.sumaKarta)}</div><div class="s num">tip ${fmtC(tipK)}</div></div>
+        <div><div class="k">Online</div><div class="v num">${fmtC(h.sumaOnline)}</div><div class="s num">tip ${fmtC(tipO)}</div></div>
+        <div><div class="k">Gotówka</div><div class="v num">${fmtC(h.sumaGotowka)}</div><div class="s num">tip ${fmtC(tipG)}</div></div>
+      </div>
+      <div class="hero due"><div class="k">Gotówka do oddania firmie</div><div class="v num">${fmtC(diff)}<small>PLN</small></div><div class="s">gotówka ${fmtC(h.sumaGotowka)} − napiwki z karty ${fmtC(tipK)} (bierzesz z gotówki)</div></div>
+      <div class="dostaw">Dostaw: <b class="num">${h.liczbaDostaw||0}</b></div>
+      ${h.transakcje ? '<h2>Transakcje dnia (' + grupuj(h.transakcje).length + ')</h2><div class="card"><div class="txscroll">' + txListaHTML(h.transakcje) + '</div></div>' : ''}`;
+  }
+
+  function zakonczPrace(){
+    const dzis = dzisISO();
+    const dzisiejsze = transakcje.filter(t=>t.data===dzis);
+    if(!dzisiejsze.length){ toast('Brak transakcji do rozliczenia', 'err'); return; }
+    const hist = wczytajHistorie();
+    const poprz = hist[dzis] && hist[dzis].transakcje ? hist[dzis].transakcje : [];
+    const dz = poprz.concat(dzisiejsze);   // kolejne rozliczenie tego samego dnia dopisuje się do poprzedniego
+
+    let sK=0,sO=0,sG=0,sumaN=0,tK=0,tG=0,tO=0,dostawy=0;
+    dz.forEach(t=>{
+      if(t.typ==='napiwek'){
+        sumaN += t.kwota;
+        if(t.platnosc==='karta') tK += t.kwota; else if(t.platnosc==='gotowka') tG += t.kwota; else if(t.platnosc==='online') tO += t.kwota;
+      } else if(t.typ==='sprzedaz'){
+        dostawy++;
+        if(t.platnosc==='karta') sK += t.kwota; else if(t.platnosc==='online') sO += t.kwota; else if(t.platnosc==='gotowka') sG += t.kwota;
+      }
+    });
+    store.set(UNDO_KEY, JSON.stringify({ dzis, poprzedni: hist[dzis] || null, dzisiejsze }));
+    const kartaFirma = sK - tK;   // sprzedaż kartą zawiera napiwek — dla firmy go odejmujemy
+    const wpis = {
+      v:2,
+      kwotaTargowa:zaokr2(kartaFirma+sO+sG), sumaKarta:zaokr2(kartaFirma), sumaOnline:zaokr2(sO), sumaGotowka:zaokr2(sG),
+      sumaNapiwkow:zaokr2(sumaN), sumaTipKarta:zaokr2(tK), sumaTipGotowka:zaokr2(tG), sumaTipOnline:zaokr2(tO),
+      gotowkaMinusKartaTip:zaokr2(sG - tK), liczbaDostaw:dostawy, transakcje:dz
+    };
+    const h = hist; h[dzis] = wpis;
+    store.set('historiaRozliczen', JSON.stringify(h));
+    transakcje = transakcje.filter(t=>t.data!==dzis);
+    zapiszTransakcje(); aktualizujListe(); pokazPodsumowanieDostaw(); pokazHistorie();
+    pokazCofnij();
+    toast('Rozliczenie zapisane · ' + dzis, 'ok');
+    tab('historia');
+    const pg = $('p-historia').querySelector('.day-wrap'); if(pg) pg.scrollTop = 0;
+  }
+
+  function wczytajUndo(){ try{ return JSON.parse(store.get(UNDO_KEY) || 'null'); }catch(e){ return null; } }
+  function pokazCofnij(){
+    const u = wczytajUndo();
+    const b = $('btnCofnij');
+    if(!u || !u.dzisiejsze || !u.dzisiejsze.length){ b.style.display = 'none'; return; }
+    b.style.display = '';
+    b.textContent = '↩ Cofnij rozliczenie ' + u.dzis + ' (' + grupuj(u.dzisiejsze).length + ' transakcji)';
+  }
+  async function cofnijRozliczenie(){
+    const u = wczytajUndo();
+    if(!u) return;
+    if(!(await potwierdz('Cofnąć ostatnie rozliczenie? Transakcje wrócą na listę dnia.', 'Cofnij'))) return;
+    const h = wczytajHistorie();
+    if(u.poprzedni) h[u.dzis] = u.poprzedni; else delete h[u.dzis];
+    store.set('historiaRozliczen', JSON.stringify(h));
+    transakcje = u.dzisiejsze.concat(transakcje);
+    store.set(UNDO_KEY, 'null');
+    zapiszTransakcje(); aktualizujListe(); pokazPodsumowanieDostaw(); pokazHistorie(); pokazCofnij();
+    tab('dzien');
+    toast('Rozliczenie cofnięte', 'ok');
+  }
+
+  function pokazHistorie(){
+    const wrap = $('historia');
+    const h = wczytajHistorie();
+    const daty = Object.keys(h).sort().reverse();
+    if(!daty.length){ wrap.innerHTML = '<div class="card"><div class="empty">Brak zapisanych rozliczeń</div></div>'; return; }
+    wrap.innerHTML = '';
+    daty.forEach(d=>{
+      const x = norm(h[d]);
+      const tipAll = zaokr2((x.sumaTipKarta||0)+(x.sumaTipGotowka||0)+(x.sumaTipOnline||0));
+      const el = document.createElement('div');
+      el.className = 'day';
+      el.innerHTML = `
+        <div class="hd"><span class="d">${d}</span><span class="tot num">${fmtC(x.kwotaTargowa)}</span></div>
+        <div class="d" style="margin-top:-2px">utarg dla firmy (bez napiwków)</div>
+        <div class="mini one"><div><span class="k">Napiwki dla Ciebie</span><b class="num" style="color:var(--good)">${fmtC(tipAll)}</b></div><div><span class="k">Gotówka do oddania firmie</span><b class="num">${fmtC(typeof x.gotowkaMinusKartaTip==='number' ? x.gotowkaMinusKartaTip : zaokr2((x.sumaGotowka||0)-(x.sumaTipKarta||0)))}</b></div></div>
+        <div class="mini">
+          <div><span class="k">Karta</span><b class="num">${fmtC(x.sumaKarta)}</b><span class="s num">tip ${fmtC(x.sumaTipKarta||0)}</span></div>
+          <div><span class="k">Online</span><b class="num">${fmtC(x.sumaOnline)}</b><span class="s num">tip ${fmtC(x.sumaTipOnline||0)}</span></div>
+          <div><span class="k">Gotówka</span><b class="num">${fmtC(x.sumaGotowka)}</b><span class="s num">tip ${fmtC(x.sumaTipGotowka||0)}</span></div>
+        </div>
+        ${x.transakcje ? '<details class="txs"><summary>Transakcje (' + grupuj(x.transakcje).length + ')</summary><div class="txscroll">' + txListaHTML(x.transakcje) + '</div></details>' : '<div class="d" style="margin-top:8px">Brak szczegółów transakcji (starszy zapis)</div>'}
+        <div class="ft"><span>Dostaw: ${x.liczbaDostaw||0}</span></div>`;
+      const b = document.createElement('button');
+      b.className = 'btn sm bad'; b.type = 'button'; b.textContent = 'Usuń dzień';
+      b.onclick = ()=>usunDzien(d);
+      el.querySelector('.ft').appendChild(b);
+      wrap.appendChild(el);
+    });
+  }
+  async function usunDzien(d){
+    const h = wczytajHistorie();
+    if(!h[d]) return;
+    if(await potwierdz('Usunąć historię dnia ' + d + '?')){
+      delete h[d]; store.set('historiaRozliczen', JSON.stringify(h)); pokazHistorie();
+    }
+  }
+
+  /* ===== UI ===== */
+  function toast(msg, type){
+    const el = document.createElement('div');
+    el.className = 'toast ' + (type||''); el.textContent = msg;
+    $('toasts').appendChild(el);
+    setTimeout(()=>el.remove(), 2600);
+  }
+  function potwierdz(msg, yes){
+    return new Promise(res=>{
+      const dlg = $('dlg'); $('dlgMsg').textContent = msg; $('dlgYes').textContent = yes || 'Usuń';
+      const done = v => { dlg.close(); res(v); };
+      $('dlgYes').onclick = ()=>done(true); $('dlgNo').onclick = ()=>done(false);
+      dlg.oncancel = ()=>res(false);
+      dlg.showModal();
+    });
+  }
+  function tab(name){
+    document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===name));
+    $('p-kasa').classList.toggle('on', name==='kasa');
+    $('p-dzien').classList.toggle('on', name==='dzien');
+    $('p-historia').classList.toggle('on', name==='historia');
+  }
+
+  /* ===== MOTYW ===== */
+  const ICON = {
+    auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg>',
+    light:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    dark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
+  };
+  const autoTheme = () => { const h=new Date().getHours(); return (h>=6 && h<20) ? 'light' : 'dark'; };
+  function setThemePref(p){
+    store.set(THEME_KEY, p);
+    const t = p==='auto' ? autoTheme() : p;
+    document.documentElement.setAttribute('data-theme', t);
+    $('meta-theme-color').setAttribute('content', t==='dark' ? '#0c0d10' : '#eeeee9');
+    $('themeBtn').innerHTML = ICON[p];
+    $('themeBtn').title = 'Motyw: ' + ({auto:'auto',light:'jasny',dark:'ciemny'})[p];
+  }
+
+  /* ===== START ===== */
+  $('dzisLabel').textContent = new Date().toLocaleDateString('pl-PL', { weekday:'long', day:'numeric', month:'long' });
+
+  document.querySelectorAll('[data-f]').forEach(b=> b.addEventListener('click', ()=>focus(b.dataset.f)));
+  document.querySelectorAll('.m').forEach(b=> b.addEventListener('click', ()=>setMetoda(b.dataset.m)));
+  document.querySelectorAll('.keys .k').forEach(b=> b.addEventListener('click', ()=>pressKey(b.dataset.k)));
+  document.querySelectorAll('.nav button').forEach(b=> b.addEventListener('click', ()=>tab(b.dataset.tab)));
+  $('btnZapisz').addEventListener('click', zatwierdz);
+  $('btnKoniec').addEventListener('click', zakonczPrace);
+  $('btnCofnij').addEventListener('click', cofnijRozliczenie);
+  $('themeBtn').addEventListener('click', ()=>{
+    const c = store.get(THEME_KEY) || 'auto';
+    setThemePref(c==='auto' ? 'light' : c==='light' ? 'dark' : 'auto');
+  });
+  setInterval(()=>{ if((store.get(THEME_KEY)||'auto')==='auto') setThemePref('auto'); }, 5*60*1000);
+
+  // klawiatura fizyczna (komputer)
+  document.addEventListener('keydown', e=>{
+    if($('dlg').open || !$('p-kasa').classList.contains('on')) return;
+    if(e.ctrlKey || e.metaKey || e.altKey) return;
+    if(/^[0-9]$/.test(e.key)) pressKey(e.key);
+    
+    else if(e.key==='Backspace') pressKey('back');
+    else if(e.key==='Delete' || e.key==='Escape' || e.key==='c' || e.key==='C') pressKey('clear');
+    else if(e.key==='Enter'){ if(!$('btnZapisz').disabled) zatwierdz(); }
+    else if(e.key==='Tab'){ e.preventDefault(); const o=['cena'].concat(K.metoda==='online'?['tip']:K.metoda?['dano']:[]); focus(o[(o.indexOf(K.focus)+1)%o.length]); }
+  });
+
+  wczytajTransakcje();
+  pokazHistorie();
+  pokazCofnij();
+  setThemePref(store.get(THEME_KEY) || 'auto');
+  const ost = store.get(LAST_M_KEY);
+  if(METODY[ost]) K.metoda = ost;
+  render();
+</script>
+</body>
+</html>
