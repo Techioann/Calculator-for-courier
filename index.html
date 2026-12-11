@@ -109,6 +109,12 @@
   .undo .u-t b{font-size:16px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .undo .u-b{flex:none; border:0; cursor:pointer; height:40px; padding:0 14px; border-radius:10px; background:var(--accent); color:var(--accent-ink); font-size:14px; font-weight:800; display:inline-flex; align-items:center}
   .u-b:active{filter:brightness(.9)}
+  .tx.full{flex-wrap:wrap; padding-bottom:0}
+  .det{flex:0 0 100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(84px,1fr)); gap:6px; padding:0 0 12px 22px}
+  .det > div{background:var(--panel-2); border-radius:10px; padding:6px 10px; display:flex; flex-direction:column}
+  .det small{font-size:10px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em}
+  .det b{font-size:15px; font-weight:750}
+  .det b.tipv{color:var(--good)}
   .tipnote{font-style:normal; font-weight:700; color:var(--good)}
   .empty{padding:22px 0; text-align:center; color:var(--muted); font-size:14px}
   .btn{width:100%; height:54px; border-radius:16px; font-size:16px; font-weight:750; background:var(--accent); color:var(--accent-ink); margin-top:14px}
@@ -240,7 +246,7 @@
   <section class="page" id="p-dzien">
     <div class="day-wrap">
       <h2>Dzisiejsze transakcje</h2>
-      <div class="card"><div id="listaTransakcji" class="txscroll"></div></div>
+      <div class="card"><div id="listaTransakcji"></div></div>
       <button class="btn" id="btnKoniec" type="button">Zakończ pracę i rozlicz</button>
 
 
@@ -471,7 +477,9 @@
 
   /* ===== ZAPIS ===== */
   function dodajWpis(o){
-    transakcje.push({ kwota:zaokr2(o.kwota), platnosc:o.platnosc, typ:o.typ, napiwek:!!o.napiwek, data:o.data, czas:o.czas });
+    const e = { kwota:zaokr2(o.kwota), platnosc:o.platnosc, typ:o.typ, napiwek:!!o.napiwek, data:o.data, czas:o.czas };
+    if(o.szcz) e.szcz = o.szcz;
+    transakcje.push(e);
   }
   function zapiszTransakcjeZKasy(){
     const r = calc();
@@ -479,7 +487,10 @@
     const t = new Date();
     const data = dzisISO();
     const czas = [t.getHours(),t.getMinutes(),t.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
-    dodajWpis({ kwota:r.sale, platnosc:r.m, typ:'sprzedaz', napiwek:false, data, czas });
+    const szcz = { cena:r.cena };
+    if(r.m==='gotowka'){ szcz.dano = r.dano; szcz.wydano = r.wydaj; }
+    if(r.m==='karta'){ szcz.dano = r.dano; }
+    dodajWpis({ kwota:r.sale, platnosc:r.m, typ:'sprzedaz', napiwek:false, data, czas, szcz });
     if(r.tip > 0) dodajWpis({ kwota:r.tip, platnosc:r.m, typ:'napiwek', napiwek:true, data, czas });
     return true;
   }
@@ -517,6 +528,24 @@
     else if(g.sale && g.tip) note = '+ napiwek ' + fmtC(g.tip.kwota);
     else if(!g.sale) note = 'napiwek';
     return { base, kwota:kw, note };
+  }
+  // pełny opis transakcji: cena, klient daje / terminal, wydana reszta, napiwek
+  function szczegoly(g){
+    const b = g.sale; if(!b) return [];
+    const tip = g.tip ? g.tip.kwota : 0;
+    const sz = b.szcz || null;
+    const m = b.platnosc;
+    const cena = sz ? sz.cena : (m==='karta' ? zaokr2(b.kwota - tip) : b.kwota);
+    const d = [['Cena rachunku', fmtC(cena), '']];
+    if(m==='gotowka' && sz) d.push(['Klient daje', fmtC(sz.dano), ''], ['Wydano reszty', fmtC(sz.wydano), '']);
+    if(m==='karta') d.push(['Na terminalu', fmtC(sz && sz.dano != null ? sz.dano : b.kwota), '']);
+    d.push(['Napiwek', fmtC(tip), tip>0 ? 'tipv' : '']);
+    return d;
+  }
+  function szczegolyHTML(g){
+    const d = szczegoly(g);
+    if(!d.length) return '';
+    return '<div class="det">' + d.map(x=>'<div><small>'+x[0]+'</small><b class="num '+x[2]+'">'+x[1]+'</b></div>').join('') + '</div>';
   }
   function txListaHTML(lista){
     const gr = grupuj(lista);
